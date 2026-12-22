@@ -3,14 +3,138 @@
 <head>
     <meta charset="UTF-8">
     <title>Audio Visualizer</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #fff6f3; font-family: sans-serif; }
+        canvas { display: block; }
+
+        /* the box in the center */
+        #player {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 260px;
+            background: white;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 8px 30px gray;
+            text-align: center;
+        }
+        #song { padding: 18px; font-weight: bold; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        #choose { display: block; padding: 14px; background: black; color: white; cursor: pointer; }
+        #file { display: none; }
+    </style>
 </head>
 <body>
-    <input type="file" id="file" accept="audio/*">
-    <audio id="audio" controls></audio>
-    <canvas id="canvas" width="800" height="300"></canvas>
+    <canvas id="canvas"></canvas>
+    <div id="player">
+        <div id="song">NO SONG YET</div>
+        <label id="choose">
+            choose songs
+            <input type="file" id="file" accept="audio/*">
+        </label>
+    </div>
+    <audio id="audio"></audio>
 
     <script>
-        // javascript goes here later!
+        const file = document.getElementById("file"); // file uploader
+        const audio = document.getElementById("audio"); // plays the song
+        const song = document.getElementById("song"); // shows the song name
+        const canvas = document.getElementById("canvas"); // where we draw
+        const ctx = canvas.getContext("2d");
+
+        canvas.width = window.innerWidth; // fill the whole page
+        canvas.height = window.innerHeight;
+        window.onresize = () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        };
+
+        let audioCtx;
+        let analyzer;
+        let data;
+        let color = 240;
+
+        file.onchange = () => { // when you choose a song
+            if (!file.files.length) return;
+
+            audio.src = URL.createObjectURL(file.files[0]);
+            song.textContent = file.files[0].name.replace(/\.[^.]+$/, ""); // hide ".mp3"
+            audio.play();
+        };
+
+        audio.onplay = () => { // when the song plays
+            if (!audioCtx) { // only set up once
+                audioCtx = new AudioContext();
+                const source = audioCtx.createMediaElementSource(audio);
+                analyzer = audioCtx.createAnalyser();
+                source.connect(analyzer);
+                analyzer.connect(audioCtx.destination);
+                analyzer.fftSize = 256;
+                analyzer.smoothingTimeConstant = 0.6;
+                data = new Uint8Array(analyzer.frequencyBinCount);
+                draw();
+            }
+            audioCtx.resume();
+        };
+
+        canvas.onclick = () => { // click the page to pause or play
+            if (audio.paused) audio.play();
+            else audio.pause();
+        };
+
+        window.onkeydown = (event) => { // space bar does the same
+            if (event.code === "Space" && audio.src) {
+                event.preventDefault();
+                canvas.onclick();
+            }
+        };
+
+        // draws one wavy circle
+        function drawCircle(radius, strength, fill) {
+            ctx.beginPath();
+
+            const bars = Math.floor(data.length * 0.7); // skip the very high notes
+
+            for (let i = 0; i < bars * 2; i++) {
+                // the second half mirrors the first half
+                let n = i;
+                if (i >= bars) n = bars * 2 - 1 - i;
+
+                let spike = 0.6;
+                if (i % 2 === 1) spike = 1; // every other point sticks out more
+
+                const loud = data[n] / 255;
+                const angle = Math.PI / 2 + ((i + 0.5) / (bars * 2)) * Math.PI * 2;
+                const r = radius + loud * loud * strength * spike;
+
+                ctx.lineTo(
+                    canvas.width / 2 + Math.cos(angle) * r,
+                    canvas.height / 2 + Math.sin(angle) * r
+                );
+            }
+
+            ctx.fillStyle = fill;
+            ctx.fill();
+        }
+
+        function draw() {
+            requestAnimationFrame(draw);
+            if (audio.paused) return;
+
+            analyzer.getByteFrequencyData(data);
+
+            // make the old picture a bit bigger (this makes the tunnel)
+            const w = canvas.width * 1.035;
+            const h = canvas.height * 1.035;
+            ctx.drawImage(canvas, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+
+            color = color + 2;
+            const size = Math.min(canvas.width, canvas.height);
+            drawCircle(size * 0.19, size * 0.18, `hsl(${color}, 90%, 55%)`); // colored ring
+            drawCircle(size * 0.175, size * 0.14, "#fff6f3"); // empty middle
+        }
     </script>
 </body>
-</html>
+</html> 
+
