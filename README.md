@@ -2,6 +2,8 @@
 
 A full-screen audio visualizer that turns a song into a tunnel of wavy, colour-changing rings. Built with HTML, CSS and JavaScript.
 
+![Audio Visualizer](screenshot.png)
+
 ## Features
 
 - Full-screen animation that reacts to the music
